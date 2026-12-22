@@ -127,7 +127,7 @@ def discovery(context, packet, peer):
             for room in directory.rooms.values():
                 if not limit or room.fields["gamename"] != game_name or not _is_visible(context, caller, room) or not predicate(room.fields):
                     continue
-                dest = visible_endpoint(room.address)
+                dest = visible_endpoint(room.address, viewer=peer[0])
                 if dest is None:
                     continue
                 # Advertise the negotiated reachable endpoint on both address fields.
@@ -162,16 +162,17 @@ def forward_reservation(context, packet, peer):
     with directory.lock:
         directory.expire()
         rooms = list(directory.rooms.values())
-        dest = next((room for room in rooms if visible_endpoint(room.address) == target), None)
+        dest = next((room for room in rooms if visible_endpoint(room.address, viewer=peer[0]) == target), None)
         source = next((room for room in rooms if room.profile == caller and room.registered), None)
         if (not source or not dest or source.fields["gamename"] != dest.fields["gamename"]
                 or dest.profile == caller or not _is_visible(context, caller, dest)):
             return
         if not cookie:
-            public = visible_endpoint(source.address)
+            public = visible_endpoint(source.address, viewer=dest.address[0])
             if not public:
                 return
-            content = rewrite_match_data(source.address[0], int.from_bytes(data[4:8], "little"), data[8], data[20:])
+            content = rewrite_match_data(source.address[0], int.from_bytes(data[4:8], "little"), data[8],
+                                         data[20:], viewer=dest.address[0])
             data = data[:10] + struct.pack("<H", public[1]) + socket.inet_aton(public[0]) + data[16:20] + content
         key = os.urandom(4)
         routed = QR + b"\x06" + dest.session + key + data

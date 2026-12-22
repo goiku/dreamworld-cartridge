@@ -1056,7 +1056,7 @@
   },
   "game-sync": {
     "revision": "3aefe23a36893d75990e7dc7c203bd85bb78a377",
-    "patch_sha256": "79af720cb38dd5285e5b0b0b3a827d63de47f243066de09e76bc7909bcbadf74",
+    "patch_sha256": "2618f36f140459eb8d8771e471911fb319fe77d8a80b8c9db586e410c93fc7d7",
     "files": {
       "entralinked/app.py": {
         "before": "8d61f17e0ff06318a2b060d8e85fb09ea8888e37761ff384ccd43eac9e01ac3a",
@@ -1124,7 +1124,10 @@
       },
       "entralinked/network/gamespy/match_message.py": {
         "before": null,
-        "after": "6ea24fd557ad28b8e9dee864876cf6ae6ff93fb1de9f89e96f271d1a8eaccdd5"
+        "after": "57f2b66331f205017ac979114ad7f2af14281f658ad1bca2cf7e226e4b1b15bf",
+        "previous": [
+          "6ea24fd557ad28b8e9dee864876cf6ae6ff93fb1de9f89e96f271d1a8eaccdd5"
+        ]
       },
       "entralinked/network/gamespy/message.py": {
         "before": "0e080d7392144c9886430bcb6b32a196acd9343074120f2f145abb49bbf94b73",
@@ -1132,7 +1135,10 @@
       },
       "entralinked/network/gamespy/presence.py": {
         "before": null,
-        "after": "a90a39d123e9a711176fd32f7a22d7d78b23c0d910546baca975ae047e6d31f4"
+        "after": "e061130290c54892624782dd097d39e3fdbc3d61b91ca7ad0637d6190e2e1c74",
+        "previous": [
+          "a90a39d123e9a711176fd32f7a22d7d78b23c0d910546baca975ae047e6d31f4"
+        ]
       },
       "entralinked/network/gamespy/request.py": {
         "before": "e2a8f0647ad90e73618c5fb0b1aefc2f439859a043bb134cd74d95e629de8797",
@@ -1194,7 +1200,10 @@
       },
       "entralinked/network/matchmaking/addresses.py": {
         "before": null,
-        "after": "6b48a8853efbfcae57a10ffff8aaf081859ecd456631f6f9b68528ca781acd7b"
+        "after": "f4593db68e5a84663a682fe3a060e8c17d04b69c608f3120c70f8fcad686b7d1",
+        "previous": [
+          "6b48a8853efbfcae57a10ffff8aaf081859ecd456631f6f9b68528ca781acd7b"
+        ]
       },
       "entralinked/network/matchmaking/directory.py": {
         "before": null,
@@ -1209,16 +1218,18 @@
       },
       "entralinked/network/matchmaking/nat.py": {
         "before": null,
-        "after": "4e762f9616aab0ddcb3891d42121ffeac48aec547fe5b14591965d24e8e85229",
+        "after": "b0a77ab7b15161957217fb9e9afc6bede62730fad5df005c4d400a5e6da2b0a2",
         "previous": [
-          "c1d7cff0119dd231c0680d2a04d5cf2fa064dbe5081039d01f9bb89c122046bb"
+          "c1d7cff0119dd231c0680d2a04d5cf2fa064dbe5081039d01f9bb89c122046bb",
+          "4e762f9616aab0ddcb3891d42121ffeac48aec547fe5b14591965d24e8e85229"
         ]
       },
       "entralinked/network/matchmaking/rooms.py": {
         "before": null,
-        "after": "f4c9a4fe3ae98fd51cceb31c7639f842bbc3523f63e6842a01b56548e6ecbd20",
+        "after": "375f979028ef147e22708c8c2f6b766bc78b00b4b379226ddee987def8e6c541",
         "previous": [
-          "92c31bcaf31c0da44f49deacfea20a4af68154176df7b145995ca98734194c3e"
+          "92c31bcaf31c0da44f49deacfea20a4af68154176df7b145995ca98734194c3e",
+          "f4c9a4fe3ae98fd51cceb31c7639f842bbc3523f63e6842a01b56548e6ecbd20"
         ]
       },
       "entralinked/network/matchmaking/server.py": {

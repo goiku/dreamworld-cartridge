@@ -185,13 +185,24 @@ The Report page displays a message when there are no ranked seasons or published
 
 Both players need a Windows PC on the same local network as their own DS. Connect both PCs to the same private Tailscale network. Each console continues to use its local Wi-Fi. The relay has been tested with simulated console traffic. A battle or trade between two physical consoles on separate networks still needs verification. [Tailscale connection guide](https://tailscale.com/docs/how-to/connect-to-devices)
 
-For the example below, both **separate** home networks reserve the same available LAN address for their PC. Replace the example addresses with your own. Use `tailscale ip -4` on each PC to find its Tailscale address and `tailscale ping` with the other PC's address to check connectivity.
+### Quick start for battles
+
+**Each PC can have a different LAN address.** Both players need the current release. Install or update the server on the host. A friend who only joins battles can extract the [repository ZIP](https://github.com/goiku/dreamworld-cartridge/archive/refs/heads/main.zip) and install [uv](https://docs.astral.sh/uv/getting-started/installation/). Skip `setup.py` and the web assets. The first launch may download Python and dnslib.
+
+1. Connect both PCs to the same Tailscale network. Each DS must be able to reach its local PC. Look up the DS IPv4 address in the local router or hotspot client list.
+2. Finish any sync and stop existing LAN servers and relays. On the host, open `Battle-Server.cmd` from the repository root, wait for startup, then open `Battle-Host.cmd`. The friend opens only `Battle-Join.cmd`.
+3. Exchange the displayed Tailscale addresses. Enter the **other PC's Tailscale IP** and **your own DS IP**. Each launcher selects the local PC address using the route to its DS. Set the DS primary DNS to the value in your own window. Restart if you change networks.
+4. Once both sides show `Battle hub confirmed the connection`, test the connection, register each other's Friend Codes on the same server and enter the Pokémon Center Wi-Fi Club. Keep all windows open until you disconnect, then press Ctrl+C.
+
+### Manual commands for sharing the website too
+
+Use these commands instead of the launchers if you need web forwarding. Replace the example values. Use `tailscale ip -4` and `tailscale ping` to check connectivity.
 
 | Address | Host | Friend |
 | --- | --- | --- |
 | PC on Tailscale | 100.64.10.1 | 100.64.10.2 |
-| PC on its own LAN | 192.168.50.20 | 192.168.50.20 |
-| DS on its own LAN | 192.168.50.31 | 192.168.50.32 |
+| PC on its own LAN | 192.168.50.20 | 10.23.8.7 |
+| DS on its own LAN | 192.168.50.31 | 10.23.8.32 |
 
 Finish any active sync and stop the LAN server with Ctrl+C. On the host, open PowerShell in the release folder and launch the server in local mode.
 
@@ -201,15 +212,15 @@ cd runtime
 uv run --frozen python launch_windows.py
 ```
 
-Open three separate PowerShell windows in the release folder. Run line **1** on the host PC for the relay hub, **2** on the host PC for its DS, and **3** on the friend's PC for their DS. The friend needs a copy of this repository and uv. Use the same `--relay-ip` on all three commands. It must be assigned to both PCs on their respective DS-facing networks and reachable by each DS.
+Run **1** and **2** in separate windows on the host. Run **3** on the other PC. Use the local LAN address for each gateway’s `--relay-ip`.
 
 ```powershell
 # 1
-uv run tools/DreamWorld-VPN.py host --bind 100.64.10.1 --peer 100.64.10.1 --peer 100.64.10.2 --relay-ip 192.168.50.20
+uv run tools/DreamWorld-VPN.py host --bind 100.64.10.1 --peer 100.64.10.1 --peer 100.64.10.2
 # 2
 uv run tools/DreamWorld-VPN.py gateway --bind 192.168.50.20 --peer 192.168.50.31 --host 100.64.10.1 --tailscale-ip 100.64.10.1 --relay-ip 192.168.50.20 --no-web
 # 3
-uv run tools/DreamWorld-VPN.py gateway --bind 192.168.50.20 --peer 192.168.50.32 --host 100.64.10.1 --tailscale-ip 100.64.10.2 --relay-ip 192.168.50.20
+uv run tools/DreamWorld-VPN.py gateway --bind 10.23.8.7 --peer 10.23.8.32 --host 100.64.10.1 --tailscale-ip 100.64.10.2 --relay-ip 10.23.8.7
 ```
 
 After both gateways report `Battle hub confirmed the connection`, set each console's primary DNS to **its own PC's LAN address** for multiplayer. For a friend battle or direct trade, register each other's Friend Code on the shared game server and enter the Pokémon Center Wi-Fi Club. For a standard GTS trade, one player deposits a Pokémon, the other searches and trades, then the first returns to collect it. To check the relay locally, run `uv run tools/DreamWorld-VPN.py self-test` in the release folder.

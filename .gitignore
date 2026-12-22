@@ -12,3 +12,4 @@ save_data/
 email_config.json
 flask_secret_key.txt
 DreamWorld-VPN-state.json
+/tools/battle-state.json*

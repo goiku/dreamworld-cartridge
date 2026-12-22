@@ -21,7 +21,7 @@ def _offer(directory, cookie, pair, now):
     for index, player in pair.peers.items():
         if player.acknowledged:
             continue
-        address = visible_endpoint(pair.peers[1 - index].game_port)
+        address = visible_endpoint(pair.peers[1 - index].game_port, viewer=player.control_port[0])
         listener = directory.nat_sockets.get(player.control_port)
         if address and listener:
             data = _header(pair.version, 5, cookie) + socket.inet_aton(address[0]) + struct.pack(">H", address[1])

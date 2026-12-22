@@ -185,13 +185,24 @@ uv run --frozen python -m scripts.activate_account PlayerName
 
 それぞれのプレイヤーが、手元の DS と同じローカルネットワークに接続した Windows PC を 1 台ずつ用意します。2 台の PC は同じ Tailscale プライベートネットワークに参加し、DS はそれぞれの Wi-Fi に接続したままにします。中継プログラムは模擬端末による通信でテスト済みです。異なるネットワーク上の実機 2 台で対戦・交換を最後まで行う試験は未実施です。[Tailscale の接続ガイド](https://tailscale.com/docs/how-to/connect-to-devices)
 
-以下は、**互いに独立した**二つの家庭内ネットワークで、それぞれの PC に同じ空き LAN アドレスを予約する例です。例のアドレスを実際の値に置き換えます。各 PC の Tailscale アドレスは `tailscale ip -4` で確認でき、`tailscale ping` の後に相手のアドレスを指定すれば疎通を確認できます。
+### 別のネットワークで対戦する手順
+
+**両方の PC の LAN アドレスが違っていても対戦できます。** 両者とも最新版を使い、ホストはサーバーのインストールまたは更新を済ませてください。対戦に参加するだけなら、[リポジトリの ZIP](https://github.com/goiku/dreamworld-cartridge/archive/refs/heads/main.zip) を展開し、[uv](https://docs.astral.sh/uv/getting-started/installation/) をインストールすれば、`setup.py` とウェブ素材のダウンロードは不要です。初回は Python と dnslib がダウンロードされる場合があります。
+
+1. 両方の PC を同じ Tailscale ネットワークに接続します。各自の DS が手元の PC と通信できることを確認し、ルーターやテザリングの接続機器一覧で DS の IPv4 アドレスを調べます。
+2. ゲームの通信が終わったら LAN サーバーと旧中継を停止します。ホストは配布フォルダーで `Battle-Server.cmd` を実行し、起動後に `Battle-Host.cmd` を開きます。友だちは `Battle-Join.cmd` だけを開きます。
+3. 表示された Tailscale アドレスを交換し、**相手の PC の Tailscale アドレス**と**自分の DS の IP** を入力します。DS への経路から手元の PC のアドレスを自動判定します。自分の画面に表示された値を DS のプライマリ DNS に設定します。回線を変更した場合は再起動してください。
+4. 両方に `Battle hub confirmed the connection` が表示されたら接続テストを行い、同じサーバーでお互いのともだちコードを登録し、ポケモンセンターの Wi-Fi クラブに入ります。通信を終えてから Ctrl+C で各画面を閉じます。
+
+### ウェブサイトも中継する場合の手動設定
+
+ウェブサイトも使う場合は、上の起動ファイルの代わりに以下のコマンドを実行します。例のアドレスは実際の値に置き換えます。`tailscale ip -4` と `tailscale ping` で接続を確認してください。
 
 | アドレス | ホスト | 友だち |
 | --- | --- | --- |
 | PC の Tailscale アドレス | 100.64.10.1 | 100.64.10.2 |
-| PC の自宅 LAN アドレス | 192.168.50.20 | 192.168.50.20 |
-| DS の自宅 LAN アドレス | 192.168.50.31 | 192.168.50.32 |
+| PC の自宅 LAN アドレス | 192.168.50.20 | 10.23.8.7 |
+| DS の自宅 LAN アドレス | 192.168.50.31 | 10.23.8.32 |
 
 進行中のゲームシンクが完了したら、Ctrl+C で LAN モードを停止します。ホストの PC で配布フォルダーから PowerShell を開き、サーバーをローカルモードで起動します。
 
@@ -201,15 +212,15 @@ cd runtime
 uv run --frozen python launch_windows.py
 ```
 
-配布フォルダーで PowerShell を個別に開きます。コマンド **1** はホスト PC で中継の中心を起動し、**2** は同じ PC の別ウィンドウで手元の DS を接続します。**3** は友だちの PC で実行します。友だちの PC にもこのリポジトリのコピーと uv が必要です。`--relay-ip` には 3 回とも同じ値を使います。このアドレスは両方の PC でそれぞれ DS 側のネットワークに割り当てられ、その DS から到達できる必要があります。
+ホストは別々のウィンドウで **1** と **2**、友だちは自分の PC で **3** を実行します。各ゲートウェイの `--relay-ip` は手元の PC の LAN アドレスです。
 
 ```powershell
 # 1
-uv run tools/DreamWorld-VPN.py host --bind 100.64.10.1 --peer 100.64.10.1 --peer 100.64.10.2 --relay-ip 192.168.50.20
+uv run tools/DreamWorld-VPN.py host --bind 100.64.10.1 --peer 100.64.10.1 --peer 100.64.10.2
 # 2
 uv run tools/DreamWorld-VPN.py gateway --bind 192.168.50.20 --peer 192.168.50.31 --host 100.64.10.1 --tailscale-ip 100.64.10.1 --relay-ip 192.168.50.20 --no-web
 # 3
-uv run tools/DreamWorld-VPN.py gateway --bind 192.168.50.20 --peer 192.168.50.32 --host 100.64.10.1 --tailscale-ip 100.64.10.2 --relay-ip 192.168.50.20
+uv run tools/DreamWorld-VPN.py gateway --bind 10.23.8.7 --peer 10.23.8.32 --host 100.64.10.1 --tailscale-ip 100.64.10.2 --relay-ip 10.23.8.7
 ```
 
 両側のゲートウェイに `Battle hub confirmed the connection` と表示されたら、対戦・交換に使う DS のプライマリ DNS を**同じ家にある PC の LAN アドレス**に設定します。フレンド対戦・交換では、同じゲームサーバーでお互いのともだちコードを登録し、ポケモンセンターの Wi-Fi クラブに入ります。通常の GTS 交換では、一人がポケモンを預け、もう一人が検索して交換したら、預けた側が GTS に入り直して受け取ります。中継の単体テストは配布フォルダーから `uv run tools/DreamWorld-VPN.py self-test` で実行できます。

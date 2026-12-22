@@ -1014,7 +1014,7 @@ index 8d0e62c19aae6fc5741357f9012aed252746a54f..c03525e0f03fde3561a2666fa4c2cecb
 +        self.send_message(GameSpyErrorMessage(error_code, error_message, 1 if fatal else None, sequence_id))
 diff --git a/entralinked/network/gamespy/match_message.py b/entralinked/network/gamespy/match_message.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..2dc8644256991fb4df361419aa9fc2a60ada380e
+index 0000000000000000000000000000000000000000..c74474c60233ad6de1f46c6ff7510e8f2786fb5d
 --- /dev/null
 +++ b/entralinked/network/gamespy/match_message.py
 @@ -0,0 +1,64 @@
@@ -1058,7 +1058,7 @@ index 0000000000000000000000000000000000000000..2dc8644256991fb4df361419aa9fc2a6
 +    return data
 +
 +
-+def rewrite_buddy_match(source_ip: str, text: str) -> str:
++def rewrite_buddy_match(source_ip: str, text: str, *, viewer=None) -> str:
 +    """Pass ordinary GP messages through. Only re-encode when a DS endpoint changed."""
 +    for header in HEADERS:
 +        if text.startswith(header):
@@ -1072,7 +1072,7 @@ index 0000000000000000000000000000000000000000..2dc8644256991fb4df361419aa9fc2a6
 +    if len(raw_command) != 1:
 +        raise ValueError("Invalid DWC command.")
 +    data = _decode(version, text[len(header) + 1:])
-+    result = rewrite_match_data(source_ip, version, raw_command[0], data)
++    result = rewrite_match_data(source_ip, version, raw_command[0], data, viewer=viewer)
 +    if result == data:
 +        return text
 +    if version == 3:
@@ -1120,7 +1120,7 @@ index 5e370cfe5a5eba5000aec79d66c04f7da030317f..ec17a076c074feca72caceb92caea3b1
 +    pid: int = 11
 diff --git a/entralinked/network/gamespy/presence.py b/entralinked/network/gamespy/presence.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..39b85385e663fbea7be1e98e880c58a5046b01fe
+index 0000000000000000000000000000000000000000..f1c9724824ca2558d3f8162c66e2ca754a6acb52
 --- /dev/null
 +++ b/entralinked/network/gamespy/presence.py
 @@ -0,0 +1,228 @@
@@ -1212,10 +1212,11 @@ index 0000000000000000000000000000000000000000..39b85385e663fbea7be1e98e880c58a5
 +        self._send_buddy(target, 2, row["requester"], text, row["requested_at"])
 +
 +    @staticmethod
-+    def _status(client: GameSpyHandler | None) -> str:
++    def _status(client: GameSpyHandler | None, recipient: GameSpyHandler | None = None) -> str:
 +        if client is None or client.status_number == 0:
 +            return "|s|0|ss|Offline"
-+        endpoint = visible_endpoint(client.client_address, for_tcp=True)
++        endpoint = visible_endpoint(client.client_address, for_tcp=True,
++                                    viewer=recipient.client_address[0] if recipient else None)
 +        address = int(ipaddress.IPv4Address(endpoint[0])) if endpoint else 0
 +        return (f"|s|{client.status_number}|ss|{client.status_text}|ls|{client.location}"
 +                f"|ip|{address}|p|0|qm|0")
@@ -1226,8 +1227,8 @@ index 0000000000000000000000000000000000000000..39b85385e663fbea7be1e98e880c58a5
 +            right = self._online.get(other)
 +        if active is not None and active is not left:
 +            return
-+        self._send_buddy(left, 100, other, self._status(right))
-+        self._send_buddy(right, 100, pid, self._status(left))
++        self._send_buddy(left, 100, other, self._status(right, left))
++        self._send_buddy(right, 100, pid, self._status(left, right))
 +
 +    def joined(self, client: GameSpyHandler) -> None:
 +        pid = client.profile_id
@@ -1275,9 +1276,8 @@ index 0000000000000000000000000000000000000000..39b85385e663fbea7be1e98e880c58a5
 +            pid = client.profile_id
 +            client.status_number, client.status_text, client.location = number, text, location
 +            targets = [self._online.get(self._other(row, pid)) for row in self._relations(pid) if row["accepted"]]
-+        status = self._status(client)
 +        for target in targets:
-+            self._send_buddy(target, 100, pid, status)
++            self._send_buddy(target, 100, pid, self._status(client, target))
 +
 +    def add(self, client: GameSpyHandler, other: int, reason: str) -> None:
 +        pid = client.profile_id
@@ -1347,7 +1347,7 @@ index 0000000000000000000000000000000000000000..39b85385e663fbea7be1e98e880c58a5
 +            return
 +        if kind in (1, 5):
 +            try:
-+                text = rewrite_buddy_match(client.client_address[0], text)
++                text = rewrite_buddy_match(client.client_address[0], text, viewer=target.client_address[0])
 +            except ValueError:
 +                client.send_error(0x900, "Invalid DWC matching message.")
 +                return
@@ -3039,10 +3039,10 @@ index 0000000000000000000000000000000000000000..000114bee5249b7fd6f468476b447e3c
 +"""Pokémon Generation V friend-room discovery and network negotiation."""
 diff --git a/entralinked/network/matchmaking/addresses.py b/entralinked/network/matchmaking/addresses.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..dde01d1ff5f5c898071da298c01a10be39fbdc76
+index 0000000000000000000000000000000000000000..95c9e0b0782b5ef6096d9ce8ff786fc628bd073b
 --- /dev/null
 +++ b/entralinked/network/matchmaking/addresses.py
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,73 @@
 +"""Map authenticated VPN relay endpoints to the address visible on the DS LAN."""
 +import ipaddress
 +import json
@@ -3053,38 +3053,43 @@ index 0000000000000000000000000000000000000000..dde01d1ff5f5c898071da298c01a10be
 +_RELAY = ipaddress.ip_network("127.64.0.0/10")
 +
 +
-+def _relay_mapping(address):
++def _relay_mapping(address, viewer=None):
 +    if ipaddress.ip_address(address) not in _RELAY:
 +        return None
 +    try:
 +        state = json.loads(Path(os.environ.get("DW_RELAY_STATE", str(_DEFAULT))).read_text("utf-8-sig"))
-+        if state["version"] != 1:
-+            return None
 +        peer = state["peers"][address]
-+        visible_ip = ipaddress.IPv4Address(state["relay_ip"])
-+        if visible_ip.is_loopback or visible_ip.is_multicast or visible_ip.is_unspecified:
++        if state["version"] == 1:
++            original = visible_ip = ipaddress.IPv4Address(state["relay_ip"])
++        elif state["version"] == 2:
++            # The socket belongs to the sender, but only the reader's gateway is reachable.
++            original = ipaddress.IPv4Address(peer["relay_ip"])
++            visible_ip = ipaddress.IPv4Address(state["peers"][viewer or address]["relay_ip"])
++        else:
 +            return None
-+        return visible_ip, peer["udp_ports"]
++        if any(ip.is_loopback or ip.is_multicast or ip.is_unspecified for ip in (visible_ip, original)):
++            return None
++        return visible_ip, peer["udp_ports"], original
 +    except (KeyError, TypeError, ValueError, OSError):
 +        pass
 +    return None
 +
 +
-+def visible_endpoint(endpoint, *, for_tcp=False):
++def visible_endpoint(endpoint, *, for_tcp=False, viewer=None):
 +    address, port = endpoint
 +    if ipaddress.ip_address(address) not in _RELAY:
 +        return endpoint
-+    mapping = _relay_mapping(address)
++    mapping = _relay_mapping(address, viewer)
 +    if mapping and (for_tcp or str(port) in mapping[1]):
 +        return str(mapping[0]), port
 +    return None
 +
 +
-+def rewrite_match_data(source_ip, version, command, data):
++def rewrite_match_data(source_ip, version, command, data, *, viewer=None):
 +    """Publish reachable addresses in the DS reservation, acceptance and tell-address packets."""
 +    if version not in (3, 11, 90) or command not in (1, 2, 6):
 +        return data
-+    mapping = _relay_mapping(source_ip)
++    mapping = _relay_mapping(source_ip, viewer)
 +    if mapping is None:
 +        return data
 +    if command == 1:
@@ -3096,14 +3101,15 @@ index 0000000000000000000000000000000000000000..dde01d1ff5f5c898071da298c01a10be
 +    else:
 +        return data
 +
-+    relay, ports = mapping
++    relay, ports, original = mapping
 +    result = bytearray(data)
 +    for offset in offsets:
 +        if offset + 8 > len(data):
 +            continue
 +        address = data[offset:offset + 4]
 +        port = int.from_bytes(data[offset + 4:offset + 8], "little")
-+        if address == relay.packed and str(port) in ports:
++        if address in (original.packed, relay.packed) and str(port) in ports:
++            result[offset:offset + 4] = relay.packed
 +            continue
 +        mapped = next((int(outer) for outer, inner in ports.items() if inner == port), None)
 +        if mapped is not None and 0 < mapped < 65536:
@@ -3509,7 +3515,7 @@ index 0000000000000000000000000000000000000000..f46ae94958163d8a62ff03392eb1504a
 +        return c
 diff --git a/entralinked/network/matchmaking/nat.py b/entralinked/network/matchmaking/nat.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..4dc83a27071c659858324a93b0e543b97a2ccffc
+index 0000000000000000000000000000000000000000..de64819f2aa89132a0df6ab55a596ecfb2cea230
 --- /dev/null
 +++ b/entralinked/network/matchmaking/nat.py
 @@ -0,0 +1,97 @@
@@ -3536,7 +3542,7 @@ index 0000000000000000000000000000000000000000..4dc83a27071c659858324a93b0e543b9
 +    for index, player in pair.peers.items():
 +        if player.acknowledged:
 +            continue
-+        address = visible_endpoint(pair.peers[1 - index].game_port)
++        address = visible_endpoint(pair.peers[1 - index].game_port, viewer=player.control_port[0])
 +        listener = directory.nat_sockets.get(player.control_port)
 +        if address and listener:
 +            data = _header(pair.version, 5, cookie) + socket.inet_aton(address[0]) + struct.pack(">H", address[1])
@@ -3612,10 +3618,10 @@ index 0000000000000000000000000000000000000000..4dc83a27071c659858324a93b0e543b9
 +        _offer(directory, cookie, pair, pair.touched)
 diff --git a/entralinked/network/matchmaking/rooms.py b/entralinked/network/matchmaking/rooms.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..1c51f84503aa460df2ef69d09d9a5b18fe4152c1
+index 0000000000000000000000000000000000000000..839cf4fdade6059d84267d8ee958940fe0cf8eb6
 --- /dev/null
 +++ b/entralinked/network/matchmaking/rooms.py
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,181 @@
 +"""The standard QR2 and Server Browser replies used by the fifth-generation Wi-Fi Club."""
 +import base64
 +import hmac
@@ -3745,7 +3751,7 @@ index 0000000000000000000000000000000000000000..1c51f84503aa460df2ef69d09d9a5b18
 +            for room in directory.rooms.values():
 +                if not limit or room.fields["gamename"] != game_name or not _is_visible(context, caller, room) or not predicate(room.fields):
 +                    continue
-+                dest = visible_endpoint(room.address)
++                dest = visible_endpoint(room.address, viewer=peer[0])
 +                if dest is None:
 +                    continue
 +                # Advertise the negotiated reachable endpoint on both address fields.
@@ -3780,16 +3786,17 @@ index 0000000000000000000000000000000000000000..1c51f84503aa460df2ef69d09d9a5b18
 +    with directory.lock:
 +        directory.expire()
 +        rooms = list(directory.rooms.values())
-+        dest = next((room for room in rooms if visible_endpoint(room.address) == target), None)
++        dest = next((room for room in rooms if visible_endpoint(room.address, viewer=peer[0]) == target), None)
 +        source = next((room for room in rooms if room.profile == caller and room.registered), None)
 +        if (not source or not dest or source.fields["gamename"] != dest.fields["gamename"]
 +                or dest.profile == caller or not _is_visible(context, caller, dest)):
 +            return
 +        if not cookie:
-+            public = visible_endpoint(source.address)
++            public = visible_endpoint(source.address, viewer=dest.address[0])
 +            if not public:
 +                return
-+            content = rewrite_match_data(source.address[0], int.from_bytes(data[4:8], "little"), data[8], data[20:])
++            content = rewrite_match_data(source.address[0], int.from_bytes(data[4:8], "little"), data[8],
++                                         data[20:], viewer=dest.address[0])
 +            data = data[:10] + struct.pack("<H", public[1]) + socket.inet_aton(public[0]) + data[16:20] + content
 +        key = os.urandom(4)
 +        routed = QR + b"\x06" + dest.session + key + data

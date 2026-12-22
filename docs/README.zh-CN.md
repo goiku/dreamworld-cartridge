@@ -189,13 +189,24 @@ uv run --frozen python -m scripts.activate_account PlayerName
 
 双方各需要一台 Windows 电脑，分别与各自的掌机连接同一个局域网。两台电脑加入同一个 Tailscale 私有网络，掌机继续使用当地 Wi-Fi。转接程序已经通过模拟掌机通信测试，跨网的两台实体掌机完成对战或交换仍待验证。[Tailscale 设备互连说明](https://tailscale.com/docs/how-to/connect-to-devices)
 
-下面的示例适合两个**彼此独立**的家庭网络。两边各自为电脑保留同一个可用的局域网地址，使用时请换成自己的地址。在两台电脑上分别运行 `tailscale ip -4` 查看各自的 Tailscale 地址，再用 `tailscale ping` 加对方地址确认互通。
+### 异地对战快速开始
+
+**两边电脑的局域网 IP 可以不同。** 双方使用同一版仓库。房主先按上方教程完成安装或更新。只来对战的同学下载并解压[仓库 ZIP](https://github.com/goiku/dreamworld-cartridge/archive/refs/heads/main.zip)，安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 即可，跳过 `setup.py` 和大型网页素材。首次运行可能下载 Python 和 dnslib。
+
+1. 两台电脑加入同一个 Tailscale 私网。各自让掌机和当地电脑连接能互访的网络。在路由器或热点的已连接设备中找到本地掌机 IPv4。
+2. 等游戏通信结束，关闭局域网私服和旧的转接窗口。房主在仓库根目录双击 `Battle-Server.cmd`，等开服后再双击 `Battle-Host.cmd`。同学只开 `Battle-Join.cmd`。
+3. 交换窗口显示的 Tailscale 地址。各自输入**对方电脑的 Tailscale 地址**和**自己掌机的 IP**。程序根据通往掌机的路线识别本地电脑地址。双方各按自己窗口显示的地址设置掌机首选 DNS。换网络后重新运行。
+4. 两边都出现 `Battle hub confirmed the connection` 后做连接测试。在同一台私服互相登记游戏好友代码，进入宝可梦中心的 Wi-Fi 俱乐部。对战期间保持窗口打开，退出联机后按 Ctrl+C 关闭。
+
+### 需要同时转发网页时的手动命令
+
+以下命令与双击启动方式二选一。请替换示例地址。用 `tailscale ip -4` 查看本机地址，运行 `tailscale ping 对方地址` 检查互通。
 
 | 地址 | 房主 | 好友 |
 | --- | --- | --- |
 | 电脑的 Tailscale 地址 | 100.64.10.1 | 100.64.10.2 |
-| 电脑在本地局域网的地址 | 192.168.50.20 | 192.168.50.20 |
-| 掌机在本地局域网的地址 | 192.168.50.31 | 192.168.50.32 |
+| 电脑在本地局域网的地址 | 192.168.50.20 | 10.23.8.7 |
+| 掌机在本地局域网的地址 | 192.168.50.31 | 10.23.8.32 |
 
 等正在进行的同步结束后，用 Ctrl+C 停止局域网模式。房主在发布包目录打开 PowerShell，以本机模式启动服务。
 
@@ -205,15 +216,15 @@ cd runtime
 uv run --frozen python launch_windows.py
 ```
 
-分别在发布包目录打开三个 PowerShell 窗口。命令 **1** 由房主运行，用来启动转接中心。命令 **2** 也由房主运行，用来连接房主的掌机。命令 **3** 由好友在自己的电脑上运行，用来连接好友的掌机。好友电脑需要一份本仓库和 uv。三条命令中的 `--relay-ip` 要一致，两台电脑都要在各自连接掌机的网络上拥有这个地址，各自的掌机也都要能访问它。
+房主在两个窗口分别运行 **1** 和 **2**。好友在自己电脑上运行 **3**。各自网关的 `--relay-ip` 填当地电脑地址。
 
 ```powershell
 # 1
-uv run tools/DreamWorld-VPN.py host --bind 100.64.10.1 --peer 100.64.10.1 --peer 100.64.10.2 --relay-ip 192.168.50.20
+uv run tools/DreamWorld-VPN.py host --bind 100.64.10.1 --peer 100.64.10.1 --peer 100.64.10.2
 # 2
 uv run tools/DreamWorld-VPN.py gateway --bind 192.168.50.20 --peer 192.168.50.31 --host 100.64.10.1 --tailscale-ip 100.64.10.1 --relay-ip 192.168.50.20 --no-web
 # 3
-uv run tools/DreamWorld-VPN.py gateway --bind 192.168.50.20 --peer 192.168.50.32 --host 100.64.10.1 --tailscale-ip 100.64.10.2 --relay-ip 192.168.50.20
+uv run tools/DreamWorld-VPN.py gateway --bind 10.23.8.7 --peer 10.23.8.32 --host 100.64.10.1 --tailscale-ip 100.64.10.2 --relay-ip 10.23.8.7
 ```
 
 两边的网关窗口都出现 `Battle hub confirmed the connection` 后，掌机联机时各自把主要 DNS 填成**当地电脑的局域网地址**。好友对战或直接交换需要双方在同一台游戏服务器上登记彼此的好友代码，再进入宝可梦中心的 Wi-Fi 俱乐部。普通 GTS 交换由一人预放，一人搜索并交换，预放者再次进入即可领取。要在本机自检转接程序，可在发布包目录运行 `uv run tools/DreamWorld-VPN.py self-test`。

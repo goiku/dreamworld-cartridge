@@ -33,6 +33,7 @@ TUNNEL_PORT = 29910
 PLAYER_PORTS = range(31000, 31128)
 PACKET = struct.Struct("!4sHH")
 MAGIC = b"DWU1"
+LAN_HELLO = b"LAN2"
 DEFAULT_RELAY_IP = "192.168.242.1"
 DNS_NAMES = {
     "conntest.nintendowifi.net.",
@@ -196,6 +197,7 @@ class BattleHub:
         self.peers = peers
         self.backend = backend
         self.relay_ip = relay_ip
+        self.lans = {}
         self.state_file = state_file
         self.gateways = {}
         self.ports = {}
@@ -205,10 +207,10 @@ class BattleHub:
         self.ready = asyncio.Event()
 
     async def save_state(self):
-        entries = {peer_alias(peer): {"udp_ports": {}} for peer in self.peers}
+        entries = {peer_alias(peer): {"udp_ports": {}, "relay_ip": self.lans.get(peer)} for peer in self.peers}
         for (owner, original), port in self.ports.items():
             entries[peer_alias(owner)]["udp_ports"][str(port)] = original
-        state = {"version": 1, "relay_ip": self.relay_ip, "peers": entries}
+        state = {"version": 2, "peers": entries}
         temporary = self.state_file.with_name(self.state_file.name + ".tmp")
         temporary.write_text(json.dumps(state), encoding="utf-8")
         for attempt in range(5):
@@ -230,13 +232,13 @@ class BattleHub:
         if addr[0] not in self.peers or decoded is None:
             return
         source, destination, payload = decoded
-        if source == 0 and destination == 0 and not payload:
-            if self.gateways.get(addr[0]) != addr:
-                LOG.info("Gateway connected: %s", addr[0])
-            self.gateways[addr[0]] = addr
-            self.tunnel.sendto(encode_packet(0, 0), addr)
-        elif source and (destination in DISCOVERY_PORTS or destination in PLAYER_PORTS):
-            self.gateways[addr[0]] = addr
+        if source == 0 and destination == 0:
+            if payload and (len(payload) != 8 or not payload.startswith(LAN_HELLO)
+                            or not is_lan(IPv4Address(payload[4:]))):
+                return
+            if not self.pending.full():
+                self.pending.put_nowait((addr, 0, 0, payload))
+        elif source and self.gateways.get(addr[0]) == addr and (destination in DISCOVERY_PORTS or destination in PLAYER_PORTS):
             if not self.pending.full():
                 self.pending.put_nowait((addr[0], source, destination, payload))
 
@@ -289,6 +291,17 @@ class BattleHub:
         self.ready.set()
         while True:
             owner, original, target, data = await self.pending.get()
+            if not original:
+                # Serialize registration with port allocation. Only acknowledge a published mapping.
+                addr = owner
+                lan = str(IPv4Address(data[4:])) if data else self.relay_ip
+                if self.lans.get(addr[0]) != lan or self.gateways.get(addr[0]) != addr:
+                    self.lans[addr[0]] = lan
+                    self.gateways[addr[0]] = addr
+                    await self.save_state()
+                    LOG.info("Gateway connected: %s", addr[0])
+                self.tunnel.sendto(encode_packet(0, 0, data), addr)
+                continue
             if target in PLAYER_PORTS and target not in self.upstream:
                 continue
             source = await self.allocate(owner, original)
@@ -325,14 +338,15 @@ class BattleGateway:
         if addr != self.hub or decoded is None:
             return
         source, target, payload = decoded
-        if source == 0 and target == 0 and not payload:
+        if source == 0 and target == 0 and payload == self.hello:
             if not self.connected.is_set():
                 LOG.info("Battle hub confirmed the connection: %s", addr[0])
             self.connected.set()
         elif source in self.local and target in self.observed:
             self.local[source].sendto(payload, (self.ds, target))
 
-    async def run(self, bind, relay_ip, tail_ip, stack):
+    async def run(self, bind, relay_ip, tail_ip, stack, *, advertised_ip=None):
+        self.hello = LAN_HELLO + IPv4Address(advertised_ip or relay_ip).packed
         self.tunnel = await udp_listener(stack, tail_ip or "0.0.0.0", 0, self.receive_hub)
         for port in (*DISCOVERY_PORTS, *PLAYER_PORTS):
             ip = bind if port in DISCOVERY_PORTS else relay_ip
@@ -340,8 +354,8 @@ class BattleGateway:
                 lambda data, addr, port=port: self.receive_local(port, data, addr))
         LOG.info("DS battle relay: %s, remote peers at %s", bind, relay_ip)
         while True:
-            self.tunnel.sendto(encode_packet(0, 0), self.hub)
-            await asyncio.sleep(15)
+            self.tunnel.sendto(encode_packet(0, 0, self.hello), self.hub)
+            await asyncio.sleep(15 if self.connected.is_set() else 1)
 
 
 async def serve(bind: str, peers: frozenset[str], game: str, web: str, gateway: bool,
@@ -386,6 +400,7 @@ async def self_test():
     subnet = f"127.251.{secrets.randbelow(254) + 1}"
     hub_ip, backend = f"{subnet}.1", f"{subnet}.2"
     lan = [f"{subnet}.11", f"{subnet}.12"]
+    advertised = ["192.168.50.20", "10.23.8.7"]
     tail = [f"{subnet}.21", f"{subnet}.22"]
     consoles = [f"{subnet}.31", f"{subnet}.32"]
     queues = [asyncio.Queue(), asyncio.Queue()]
@@ -401,8 +416,12 @@ async def self_test():
                 sockets, ports = [], []
                 for index in range(2):
                     gateway = BattleGateway(consoles[index], hub_ip)
-                    jobs.append(group.create_task(gateway.run(lan[index], lan[index], tail[index], stack)))
+                    jobs.append(group.create_task(gateway.run(lan[index], lan[index], tail[index], stack,
+                                                              advertised_ip=advertised[index])))
                     await gateway.connected.wait()
+                    state = json.loads(hub.state_file.read_text(encoding="utf-8"))
+                    if state["peers"][peer_alias(tail[index])]["relay_ip"] != advertised[index]:
+                        raise RuntimeError("The gateway LAN was not registered")
                     def reply(data, addr, queue=queues[index]):
                         queue.put_nowait((data, addr))
                     client = await udp_listener(stack, consoles[index], 49100, reply)
@@ -425,7 +444,7 @@ async def self_test():
             finally:
                 for job in jobs:
                     job.cancel()
-    print("PASS: Two simulated consoles, distinct game identities, discovery and bidirectional player UDP.")
+    print("PASS: Two simulated consoles on distinct LANs, distinct game identities, discovery and bidirectional player UDP.")
 
 
 def main() -> None:
@@ -442,7 +461,7 @@ def main() -> None:
     gateway.add_argument("--peer", required=True, type=IPv4Address, action="append", help="DS's LAN IP")
     gateway.add_argument("--host", required=True, type=IPv4Address, help="server computer's Tailscale IP")
     host.add_argument("--relay-ip", type=IPv4Address, default=IPv4Address(DEFAULT_RELAY_IP),
-                      help="same private IPv4 address reachable by each DS on its local gateway")
+                      help="fallback only for legacy gateways without per-LAN registration")
     default_state = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().with_name("DreamWorld-VPN-state.json")
     host.add_argument("--state-file", type=Path, default=Path(os.environ.get("DW_RELAY_STATE", default_state)))
     gateway.add_argument("--relay-ip", type=IPv4Address, help="enable battles with this locally assigned relay IP")

@@ -7,3 +7,4 @@
 *.jpg binary
 *.png binary
 *.bsdiff binary
+*.cmd text eol=crlf
