@@ -6,6 +6,7 @@
 import asyncio
 import importlib.util
 import ipaddress
+import json
 import logging
 import os
 from pathlib import Path
@@ -30,16 +31,112 @@ def ask(label, valid):
         print("地址不符合要求，请确认后再填。")
 
 
-def local_tail():
+def tailscale(*args):
     exe = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tailscale" / "tailscale.exe"
+    return subprocess.check_output([str(exe) if exe.is_file() else "tailscale.exe", *args],
+                                   timeout=6, stderr=subprocess.DEVNULL, encoding="utf-8").strip()
+
+
+def local_tail():
     try:
-        result = subprocess.check_output([str(exe) if exe.is_file() else "tailscale.exe", "ip", "-4"],
-                                         timeout=6, text=True).strip()
+        result = tailscale("ip", "-4")
         if vpn.IPv4Address(result) in vpn.TAILNET:
             return result
     except (OSError, subprocess.SubprocessError, ValueError):
         pass
     return ask("本机的 Tailscale IPv4 地址：", lambda ip: ip in vpn.TAILNET)
+
+
+def tail_ip(device):
+    if not isinstance(device, dict) or not isinstance(device.get("TailscaleIPs"), list):
+        return None
+    for value in device["TailscaleIPs"]:
+        try:
+            if isinstance(value, str) and vpn.IPv4Address(value) in vpn.TAILNET:
+                return value
+        except ValueError:
+            continue
+    return None
+
+
+def display(value):
+    # Device names come from other users. Never print control codes or full email addresses.
+    if not isinstance(value, str):
+        return ""
+    return "".join(c for c in value.partition("@")[0] if c.isprintable()).strip()[:48]
+
+
+def online_computers(status):
+    me = status.get("Self") or {}
+    mine = tail_ip(me)
+    if status.get("BackendState") != "Running" or not mine:
+        raise ValueError("请先启动 Tailscale 并登录。")
+    users = status.get("User") or {}
+    peers = status.get("Peer") or {}
+    if not isinstance(users, dict) or not isinstance(peers, dict):
+        raise ValueError("无法读取设备列表。")
+    devices = []
+    for key, peer in peers.items():
+        ip = tail_ip(peer)
+        if not ip or ip == mine or peer.get("Online") is not True or peer.get("Expired"):
+            continue
+        if str(peer.get("OS", "")).lower() in ("ios", "android", "tvos", "ipados"):
+            continue
+        user = users.get(str(peer.get("UserID"))) or {}
+        owner = display(user.get("DisplayName")) or display(user.get("LoginName")) or "未知用户"
+        name = display(peer.get("HostName")) or display(peer.get("DNSName")).partition(".")[0] or "未命名设备"
+        devices.append((owner, name, ip, key))
+    return mine, sorted(devices)
+
+
+def read_computers():
+    try:
+        status = json.loads(tailscale("status", "--json"))
+        if not isinstance(status, dict):
+            raise TypeError
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError) as exc:
+        raise ValueError("无法读取 Tailscale 在线列表，请检查是否已安装并登录。") from exc
+    return online_computers(status)
+
+
+def choose_friend(host):
+    role = "来访好友" if host else "房主"
+    while True:
+        mine, devices = None, []
+        try:
+            mine, devices = read_computers()
+        except ValueError as exc:
+            print(exc)
+        if devices:
+            print(f"\n在线好友 · 请选择{role}的电脑（Tailscale 在线，游戏连接稍后确认）")
+            for index, (owner, name, ip, _) in enumerate(devices, 1):
+                print(f"  {index}. {owner}  ·  {name}  ({ip})")
+        elif mine:
+            print("暂无在线好友电脑。请让对方登录同一个 Tailscale 私网，然后按回车刷新。")
+        choice = input("输入编号选电脑，回车刷新，M 手动输入，Q 退出：").strip().lower()
+        if choice == "q":
+            raise SystemExit(0)
+        if choice == "m":
+            mine = mine or local_tail()
+            print("本机 Tailscale 地址：", mine)
+            return mine, ask("对方电脑的 Tailscale IPv4 地址：", lambda ip: ip in vpn.TAILNET and str(ip) != mine)
+        if choice in ("", "r"):
+            continue
+        if choice not in {str(i) for i in range(1, len(devices) + 1)}:
+            print("请从当前列表中选择编号。")
+            continue
+        selected = devices[int(choice) - 1]
+        # Recheck the selected node, not the row number, before granting it access.
+        try:
+            current, updated = read_computers()
+        except ValueError as exc:
+            print(exc)
+            continue
+        if current != mine or selected not in updated:
+            print("所选设备已离线或信息已变更，请重新选择。")
+            continue
+        print(f"已选择{role}：{selected[0]} · {selected[1]}")
+        return mine, selected[2]
 
 
 def verify_local(ip):
@@ -122,10 +219,8 @@ async def run(host, mine, other, lan, peers):
 
 def main(host):
     print("房主 · 请先开 Battle-Server.cmd" if host else "加入 · 请让房主先开服并启动转接")
-    mine = local_tail()
+    mine, other = choose_friend(host)
     verify_local(mine)
-    print("本机 Tailscale 地址（告诉对方）：", mine)
-    other = ask("对方电脑的 Tailscale IPv4 地址：", lambda ip: ip in vpn.TAILNET and str(ip) != mine)
     labels = {}
     lan, peers = choose_console(local_networks(labels), labels, "--manual" in sys.argv[2:])
     verify_local(lan)

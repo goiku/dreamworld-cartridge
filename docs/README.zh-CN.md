@@ -195,7 +195,7 @@ uv run --frozen python -m scripts.activate_account PlayerName
 
 1. 两台电脑加入同一个 Tailscale 私网。每台掌机连接当地电脑所在的可信网络，确保设备能互访。**掌机还没联网也能先启动，不用查掌机 IP。**
 2. 等游戏通信结束，关闭局域网私服和旧的转接窗口。房主在仓库根目录双击 `Battle-Server.cmd`，等开服后再双击 `Battle-Host.cmd`。同学只开 `Battle-Join.cmd`。
-3. 交换窗口显示的 Tailscale 地址。各自只输入**对方电脑的 Tailscale 地址**。如果有多个局域网，按编号选掌机将要连接的网络。把自己窗口显示的地址填入掌机的首选 DNS，掌机 IP 保持自动获取。
+3. **双方从「在线好友」列表按编号选择对方的电脑**，不用交换或输入 IP。列表显示当前 Tailscale 私网可见的在线设备，按好友名和电脑名区分。看不到对方时，确认双方已登录同一私网，按回车刷新。按 M 可手动输入地址。设备在线只表示已连接 Tailscale，游戏转接还需要下一步确认。若有多个局域网，按编号选掌机连接的网络。把各自窗口显示的地址填入各自掌机的首选 DNS，掌机 IP 保持自动获取。
 4. 两边都出现 `Battle hub confirmed the connection` 后，在掌机上做连接测试或直接进入游戏联网。窗口会显示「已识别本地掌机 IP」。在同一台私服互相登记游戏好友代码，进入宝可梦中心的 Wi-Fi 俱乐部。对战期间保持窗口打开。
 
 每个转接窗口只认本地网络上第一台向它查询游戏域名的设备。请让目标掌机先联网。换掌机或 IP 改变时，先退出游戏联网，再按 Ctrl+C 关闭并重开对应的 `Battle-Host.cmd` 或 `Battle-Join.cmd`。同一网络有多台掌机时，可在 PowerShell 运行 `.\Battle-Host.cmd --manual` 或 `.\Battle-Join.cmd --manual` 手动指定。

@@ -7,10 +7,43 @@ from pathlib import Path
 import runpy
 import socket
 import struct
+import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
+
+
+def check_friends(launch):
+    def device(ip, os_name="windows", online=True):
+        return dict(UserID=42, Online=online, OS=os_name, HostName="Laptop",
+                    TailscaleIPs=["fd7a:115c:a1e0::1", ip])
+
+    me = "100.64.2.1"
+    first, second = "100.64.2.2", "100.64.2.3"
+    peers = {"a": device(first), "b": device(second), "offline": device("100.64.2.4", online=False),
+             "mobile": device("100.64.2.5", "android"), "self": device(me), "invalid": device("10.1.2.3"),
+             "expired": dict(device("100.64.2.6"), Expired=True)}
+    status = dict(BackendState="Running", Self=device(me), Peer=peers,
+                  User={"42": {"DisplayName": "小林\n", "LoginName": "private@example.com"}})
+    mine, rows = launch["online_computers"](status)
+    assert mine == me and rows == [("小林", "Laptop", first, "a"), ("小林", "Laptop", second, "b")]
+    empty = dict(status, Peer=None)
+    assert launch["online_computers"](empty) == (me, [])
+
+    def select(host, snapshots, inputs):
+        responses = [json.dumps(snapshot) for snapshot in snapshots]
+        with patch.object(subprocess, "check_output", side_effect=responses), \
+                patch("builtins.input", side_effect=inputs), patch("builtins.print"):
+            return launch["choose_friend"](host)
+
+    assert select(True, [empty, status, status], ["", "2"]) == (me, second)
+    # A new peer with the same address and label must not inherit a stale selection.
+    replaced = dict(status, Peer={"new": device(first)})
+    assert select(False, [status, replaced, status, status], ["1", "2"]) == (me, second)
+    assert select(False, [status, empty, status, status], ["1", "1"]) == (me, first)
+    assert select(True, [empty], ["m", me, second]) == (me, second)
+    print("PASS: online PCs, multiple devices, refresh, stale selections, offline and manual mode")
 
 
 def check_dns(launch, interfaces):
@@ -109,6 +142,7 @@ def check(runtime, tmp):
     from entralinked.utility.db_manager import db
 
     launch = runpy.run_path(str(Path(__file__).with_name("battle-connect.py")))
+    check_friends(launch)
     lan = ["192.168.50.20", "10.23.8.7"]
     aliases = ["127.64.0.1", "127.64.0.2"]
     sockets = [(addr, 31000 + i) for i, addr in enumerate(aliases)]

@@ -191,7 +191,7 @@ uv run --frozen python -m scripts.activate_account PlayerName
 
 1. 両方の PC を同じ Tailscale ネットワークに接続します。各自の DS と手元の PC が通信できる信頼できる LAN を使います。**DS はオフラインのまま起動でき、DS の IP を調べる必要はありません。**
 2. ゲームの通信が終わったら LAN サーバーと旧中継を停止します。ホストは配布フォルダーで `Battle-Server.cmd` を実行し、起動後に `Battle-Host.cmd` を開きます。友だちは `Battle-Join.cmd` だけを開きます。
-3. 表示された Tailscale アドレスを交換し、**相手の PC の Tailscale アドレス**を入力します。候補が複数ある場合は、DS が接続するネットワークの番号を選びます。自分の画面に表示された値を DS のプライマリ DNS に設定します。IP アドレスは自動取得のままにします。
+3. **お互いの PC をオンライン一覧から番号で選びます。** Tailscale で見えるオンライン端末がユーザー名と PC 名で表示されます。Enter で更新、M でアドレスの手入力ができます。中継の接続は次の手順で確認します。LAN の候補が複数ある場合は DS が接続するネットワークを選びます。自分の画面に表示された値を DS のプライマリ DNS に設定し、IP アドレスは自動取得のままにします。
 4. 両方に `Battle hub confirmed the connection` が表示されたら、DS で接続テストを行うか、ゲーム内で通信を始めます。DS の IP が画面に表示されます。同じサーバーでお互いのともだちコードを登録し、ポケモンセンターの Wi-Fi クラブに入ります。対戦中は各ウィンドウを開いたままにします。
 
 各中継はゲーム用ドメインの DNS 問い合わせを最初に送った端末だけを受け付けます。使いたい DS を先に接続してください。端末や IP が変わった場合は通信を終了し、Ctrl+C で中継を止めて `Battle-Host.cmd` または `Battle-Join.cmd` を再起動します。複数台ある場合は PowerShell で `.\Battle-Host.cmd --manual` または `.\Battle-Join.cmd --manual` を実行して DS の IP を指定できます。
