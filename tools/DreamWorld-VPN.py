@@ -56,8 +56,33 @@ GUIDE_DNS_NAME = "guide-status.dreamworld.invalid."
 GUIDE_DNS_PATH = b"/player-guide/dns.json"
 
 
+class AutoConsole:
+    """One in-memory peer for the local game gateway. Never applied to the VPN hub."""
+    def __init__(self, interface, local_addresses=()):
+        network = interface.network
+        if network.prefixlen > 30 or not any(network.subnet_of(block) for block in LAN):
+            raise ValueError("Choose a private LAN with a usable subnet.")
+        self.network = network
+        self.excluded = {interface.ip, network.network_address, network.broadcast_address, *local_addresses}
+        self.address = None
+
+    def __contains__(self, address):
+        return self.address is not None and self.address == address
+
+    def eligible(self, address):
+        if self.address is not None:
+            return address == self.address
+        ip = IPv4Address(address)
+        return ip in self.network and ip not in self.excluded
+
+    def learn(self, address):
+        if self.address is None and self.eligible(address):
+            self.address = address
+            LOG.info("已识别本地掌机 IP：%s。本次只连接这一台掌机。", address)
+
+
 class GameDNS(asyncio.DatagramProtocol):
-    def __init__(self, address: str, peers: frozenset[str]) -> None:
+    def __init__(self, address: str, peers: frozenset[str] | AutoConsole) -> None:
         self.address = address
         self.peers = peers
 
@@ -65,21 +90,27 @@ class GameDNS(asyncio.DatagramProtocol):
         self.transport = transport
 
     def datagram_received(self, data: bytes, peer: tuple[str, int]) -> None:
-        if (peer[0] not in self.peers and peer[0] != self.address) or len(data) > 512:
+        auto = isinstance(self.peers, AutoConsole)
+        if len(data) > 512 or (peer[0] != self.address and peer[0] not in self.peers
+                               and not (auto and self.peers.eligible(peer[0]))):
             return
         try:
             query = DNSRecord.parse(data)
         except (DNSError, ValueError, TypeError, BufferError):
             return
-        if query.header.qr or query.header.q != 1:
+        if query.header.qr or query.header.opcode != 0 or query.header.q != 1 or query.q.qclass != 1:
             return
         name = str(query.q.qname).lower()
+        game = name in DNS_NAMES or name.endswith(GAME_SUFFIXES) or MATCH_SERVER.fullmatch(name)
+        # Admit the DS before returning its first answer, so its immediate TCP connection works.
+        if auto and game and query.q.qtype == QTYPE.A and not query.header.tc and not query.header.rcode:
+            self.peers.learn(peer[0])
         result = query.reply(ra=0)
         if name == GUIDE_DNS_NAME and query.q.qtype == QTYPE.TXT and peer[0] == self.address:
             result.add_answer(RR(query.q.qname, QTYPE.TXT, ttl=0, rdata=TXT(f"dreamworld-dns-v1 {self.address}")))
         elif peer[0] not in self.peers:
             return
-        elif name not in DNS_NAMES and not name.endswith(GAME_SUFFIXES) and not MATCH_SERVER.fullmatch(name):
+        elif not game:
             result.header.rcode = RCODE.NXDOMAIN
         elif query.q.qtype == QTYPE.A:
             result.add_answer(RR(query.q.qname, QTYPE.A, ttl=0, rdata=A(self.address)))
@@ -321,11 +352,15 @@ class BattleHub:
 class BattleGateway:
     """Give the local DS the same peer addresses reported by the matchmaking server."""
     def __init__(self, ds, hub):
-        self.ds = ds
+        self.console = ds
         self.hub = (hub, TUNNEL_PORT)
         self.local = {}
         self.observed = set()
         self.connected = asyncio.Event()
+
+    @property
+    def ds(self):
+        return self.console.address if isinstance(self.console, AutoConsole) else self.console
 
     def receive_local(self, port, data, addr):
         if addr[0] != self.ds or len(data) > 65507 - PACKET.size:
@@ -358,8 +393,10 @@ class BattleGateway:
             await asyncio.sleep(15 if self.connected.is_set() else 1)
 
 
-async def serve(bind: str, peers: frozenset[str], game: str, web: str, gateway: bool,
+async def serve(bind: str, peers: frozenset[str] | AutoConsole, game: str, web: str, gateway: bool,
                 *, tail_ip=None, relay_ip=None, state_file=None, no_web=False) -> None:
+    if isinstance(peers, AutoConsole) and not (gateway and relay_ip and no_web):
+        raise ValueError("Auto-detection is only available on a local battle gateway.")
     async with AsyncExitStack() as stack:
         for port in GAME_PORTS:
             server = await asyncio.start_server(tcp_bridge(game, port, peers, identity=not gateway, source=tail_ip), bind, port)
@@ -384,7 +421,8 @@ async def serve(bind: str, peers: frozenset[str], game: str, web: str, gateway: 
             await stack.enter_async_context(server)
 
         if relay_ip and gateway:
-            await BattleGateway(next(iter(peers)), game).run(bind, relay_ip, tail_ip, stack)
+            console = peers if isinstance(peers, AutoConsole) else next(iter(peers))
+            await BattleGateway(console, game).run(bind, relay_ip, tail_ip, stack)
         elif relay_ip:
             await BattleHub(peers, game, relay_ip, state_file).run(bind, stack)
         else:

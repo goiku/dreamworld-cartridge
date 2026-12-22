@@ -10,7 +10,7 @@ if not exist "%PY%" (
   goto done
 )
 if /i "%~1"=="server" goto server
-"%PY%" -B -X utf8 "%~dp0battle-connect.py" %1
+"%PY%" -B -X utf8 "%~dp0battle-connect.py" %1 %2
 goto done
 :guest
 where uv.exe >nul 2>&1
@@ -18,7 +18,7 @@ if errorlevel 1 (
   echo Install uv from https://docs.astral.sh/uv/ then reopen Battle-Join.cmd.
   goto done
 )
-uv run --no-project --script "%~dp0battle-connect.py" join
+uv run --no-project --script "%~dp0battle-connect.py" join %2
 goto done
 :server
 set "DW_RELAY_STATE=%~dp0battle-state.json"

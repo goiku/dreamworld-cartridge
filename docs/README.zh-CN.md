@@ -193,10 +193,12 @@ uv run --frozen python -m scripts.activate_account PlayerName
 
 **两边电脑的局域网 IP 可以不同。** 双方使用同一版仓库。房主先按上方教程完成安装或更新。只来对战的同学下载并解压[仓库 ZIP](https://github.com/goiku/dreamworld-cartridge/archive/refs/heads/main.zip)，安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 即可，跳过 `setup.py` 和大型网页素材。首次运行可能下载 Python 和 dnslib。
 
-1. 两台电脑加入同一个 Tailscale 私网。各自让掌机和当地电脑连接能互访的网络。在路由器或热点的已连接设备中找到本地掌机 IPv4。
+1. 两台电脑加入同一个 Tailscale 私网。每台掌机连接当地电脑所在的可信网络，确保设备能互访。**掌机还没联网也能先启动，不用查掌机 IP。**
 2. 等游戏通信结束，关闭局域网私服和旧的转接窗口。房主在仓库根目录双击 `Battle-Server.cmd`，等开服后再双击 `Battle-Host.cmd`。同学只开 `Battle-Join.cmd`。
-3. 交换窗口显示的 Tailscale 地址。各自输入**对方电脑的 Tailscale 地址**和**自己掌机的 IP**。程序根据通往掌机的路线识别本地电脑地址。双方各按自己窗口显示的地址设置掌机首选 DNS。换网络后重新运行。
-4. 两边都出现 `Battle hub confirmed the connection` 后做连接测试。在同一台私服互相登记游戏好友代码，进入宝可梦中心的 Wi-Fi 俱乐部。对战期间保持窗口打开，退出联机后按 Ctrl+C 关闭。
+3. 交换窗口显示的 Tailscale 地址。各自只输入**对方电脑的 Tailscale 地址**。如果有多个局域网，按编号选掌机将要连接的网络。把自己窗口显示的地址填入掌机的首选 DNS，掌机 IP 保持自动获取。
+4. 两边都出现 `Battle hub confirmed the connection` 后，在掌机上做连接测试或直接进入游戏联网。窗口会显示「已识别本地掌机 IP」。在同一台私服互相登记游戏好友代码，进入宝可梦中心的 Wi-Fi 俱乐部。对战期间保持窗口打开。
+
+每个转接窗口只认本地网络上第一台向它查询游戏域名的设备。请让目标掌机先联网。换掌机或 IP 改变时，先退出游戏联网，再按 Ctrl+C 关闭并重开对应的 `Battle-Host.cmd` 或 `Battle-Join.cmd`。同一网络有多台掌机时，可在 PowerShell 运行 `.\Battle-Host.cmd --manual` 或 `.\Battle-Join.cmd --manual` 手动指定。
 
 ### 需要同时转发网页时的手动命令
 

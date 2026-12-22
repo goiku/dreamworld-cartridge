@@ -189,10 +189,12 @@ Both players need a Windows PC on the same local network as their own DS. Connec
 
 **Each PC can have a different LAN address.** Both players need the current release. Install or update the server on the host. A friend who only joins battles can extract the [repository ZIP](https://github.com/goiku/dreamworld-cartridge/archive/refs/heads/main.zip) and install [uv](https://docs.astral.sh/uv/getting-started/installation/). Skip `setup.py` and the web assets. The first launch may download Python and dnslib.
 
-1. Connect both PCs to the same Tailscale network. Each DS must be able to reach its local PC. Look up the DS IPv4 address in the local router or hotspot client list.
+1. Connect both PCs to the same Tailscale network. Each DS must be able to reach its local PC on a trusted LAN. **You can start while the DS is offline. No console IP lookup is needed.**
 2. Finish any sync and stop existing LAN servers and relays. On the host, open `Battle-Server.cmd` from the repository root, wait for startup, then open `Battle-Host.cmd`. The friend opens only `Battle-Join.cmd`.
-3. Exchange the displayed Tailscale addresses. Enter the **other PC's Tailscale IP** and **your own DS IP**. Each launcher selects the local PC address using the route to its DS. Set the DS primary DNS to the value in your own window. Restart if you change networks.
-4. Once both sides show `Battle hub confirmed the connection`, test the connection, register each other's Friend Codes on the same server and enter the Pokémon Center Wi-Fi Club. Keep all windows open until you disconnect, then press Ctrl+C.
+3. Exchange the displayed Tailscale addresses and enter **the other PC’s Tailscale IP**. If multiple LANs are listed, select the network your DS will join. Set the DS primary DNS to the address in your own window. Leave IP assignment automatic.
+4. Once both sides show `Battle hub confirmed the connection`, run a DS connection test or go online in the game. The window will display your console IP. Register each other’s Friend Codes on the shared server and enter the Pokémon Center Wi-Fi Club. Leave both relays open during play.
+
+Each relay locks onto the first local device that queries it for a game domain. Connect your DS first. To switch consoles or refresh a changed IP, disconnect in the game, press Ctrl+C in the relay window and reopen `Battle-Host.cmd` or `Battle-Join.cmd`. On a shared network, you can pin a console IP with `.\Battle-Host.cmd --manual` or `.\Battle-Join.cmd --manual` in PowerShell.
 
 ### Manual commands for sharing the website too
 

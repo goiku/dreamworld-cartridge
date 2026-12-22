@@ -1,4 +1,5 @@
 """Offline regression checks. Run with the server Python and pass the runtime directory."""
+import asyncio
 import ipaddress
 import json
 import os
@@ -10,6 +11,90 @@ import sys
 import tempfile
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
+
+
+def check_dns(launch, interfaces):
+    vpn = launch["vpn"]
+    nic = interfaces[0]
+    mine = str(nic.ip)
+    ds = str(nic.ip + 1)
+    extra = ipaddress.IPv4Interface("100.80.0.1/32")
+    with patch("builtins.input", side_effect=AssertionError("asked for DS IP")):
+        bind, peers = launch["choose_console"]([nic, extra], {})
+    assert bind == mine and peers.address is None
+    with patch("builtins.input", return_value="2"):
+        assert launch["choose_console"](interfaces, {})[0] == str(interfaces[1].ip)
+    dns = vpn.GameDNS(bind, peers)
+    dns.connection_made(Mock())
+    gw = vpn.BattleGateway(peers, "100.64.10.1")
+    gw.tunnel = Mock()
+    valid = vpn.DNSRecord.question("conntest.nintendowifi.net").pack()
+    for addr in [mine, "10.23.8.40", "192.168.50.0", "192.168.50.255", "100.80.0.1"]:
+        dns.datagram_received(valid, (addr, 1555))
+    for packet in [b"garbage", valid[:18], vpn.DNSRecord.parse(valid).reply().pack(),
+                   vpn.DNSRecord.question("example.com").pack(),
+                   vpn.DNSRecord.question("nas.nintendowifi.net", "AAAA").pack()]:
+        dns.datagram_received(packet, (ds, 1555))
+    assert peers.address is None and gw.ds is None
+    dns.transport.sendto.assert_not_called()
+    gw.receive_local(27900, b"before", (ds, 4567))
+    gw.tunnel.sendto.assert_not_called()
+    dns.datagram_received(valid, (ds, 1555))
+    assert ds in peers and gw.ds == ds
+    answer, dest = dns.transport.sendto.call_args.args
+    assert dest == (ds, 1555) and str(vpn.DNSRecord.parse(answer).rr[0].rdata) == mine
+    other = str(nic.ip + 2)
+    dns.datagram_received(valid, (other, 1555))
+    assert dns.transport.sendto.call_count == 1 and other not in peers
+    gw.receive_local(27900, b"other", (other, 4567))
+    gw.tunnel.sendto.assert_not_called()
+    gw.receive_local(27900, b"first", (ds, 4567))
+    gw.tunnel.sendto.assert_called_once()
+    assert vpn.decode_packet(gw.tunnel.sendto.call_args.args[0]) == (4567, 27900, b"first")
+    second = vpn.AutoConsole(nic)
+    dns = vpn.GameDNS(mine, second)
+    dns.connection_made(Mock())
+    dns.datagram_received(vpn.DNSRecord.question("syachi2ds.available.gs.nintendowifi.net").pack(), (other, 1556))
+    assert second.address == other and gw.ds == ds
+    print("PASS: DNS detection, ignored unrelated requests, one console per session, fresh IP after restart")
+
+
+async def check_first_connection(vpn):
+    """Send a real DNS packet and immediately use the reply to connect to the TCP bridge on loopback."""
+    loop = asyncio.get_running_loop()
+    bind, client, server = "127.249.20.1", "127.249.20.2", "127.249.20.3"
+    with patch.object(vpn, "LAN", (ipaddress.IPv4Network("127.249.20.0/24"),)):
+        peers = vpn.AutoConsole(ipaddress.IPv4Interface(bind + "/24"))
+    async def echo(reader, writer):
+        writer.write(await reader.readexactly(4))
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+    async with await asyncio.start_server(echo, server, 0) as backend:
+        port = backend.sockets[0].getsockname()[1]
+        bridge = vpn.tcp_bridge(server, port, peers)
+        async with await asyncio.start_server(bridge, bind, port):
+            transport, _ = await loop.create_datagram_endpoint(lambda: vpn.GameDNS(bind, peers), local_addr=(bind, 0))
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                    s.setblocking(False)
+                    s.bind((client, 0))
+                    packet = vpn.DNSRecord.question("nas.nintendowifi.net").pack()
+                    await loop.sock_sendto(s, packet, transport.get_extra_info("sockname"))
+                    data, _ = await loop.sock_recvfrom(s, 512)
+                    ip = str(vpn.DNSRecord.parse(data).rr[0].rdata)
+                    assert ip == bind and client in peers
+                reader, writer = await asyncio.open_connection(ip, port, local_addr=(client, 0))
+                try:
+                    writer.write(b"test")
+                    await writer.drain()
+                    assert await reader.readexactly(4) == b"test"
+                finally:
+                    writer.close()
+                    await writer.wait_closed()
+            finally:
+                transport.close()
+    print("PASS: the first DNS reply and subsequent TCP connection used the same console")
 
 
 def check(runtime, tmp):
@@ -28,6 +113,8 @@ def check(runtime, tmp):
     aliases = ["127.64.0.1", "127.64.0.2"]
     sockets = [(addr, 31000 + i) for i, addr in enumerate(aliases)]
     interfaces = [ipaddress.IPv4Interface(ip + "/24") for ip in lan]
+    check_dns(launch, interfaces)
+    asyncio.run(asyncio.wait_for(check_first_connection(launch["vpn"]), 6))
     peers = {addr: {"udp_ports": {str(port): 49100}, "relay_ip": lan[i]}
              for i, (addr, port) in enumerate(sockets)}
     state.write_text(json.dumps({"version": 2, "peers": peers}), encoding="utf-8")

@@ -189,10 +189,12 @@ uv run --frozen python -m scripts.activate_account PlayerName
 
 **両方の PC の LAN アドレスが違っていても対戦できます。** 両者とも最新版を使い、ホストはサーバーのインストールまたは更新を済ませてください。対戦に参加するだけなら、[リポジトリの ZIP](https://github.com/goiku/dreamworld-cartridge/archive/refs/heads/main.zip) を展開し、[uv](https://docs.astral.sh/uv/getting-started/installation/) をインストールすれば、`setup.py` とウェブ素材のダウンロードは不要です。初回は Python と dnslib がダウンロードされる場合があります。
 
-1. 両方の PC を同じ Tailscale ネットワークに接続します。各自の DS が手元の PC と通信できることを確認し、ルーターやテザリングの接続機器一覧で DS の IPv4 アドレスを調べます。
+1. 両方の PC を同じ Tailscale ネットワークに接続します。各自の DS と手元の PC が通信できる信頼できる LAN を使います。**DS はオフラインのまま起動でき、DS の IP を調べる必要はありません。**
 2. ゲームの通信が終わったら LAN サーバーと旧中継を停止します。ホストは配布フォルダーで `Battle-Server.cmd` を実行し、起動後に `Battle-Host.cmd` を開きます。友だちは `Battle-Join.cmd` だけを開きます。
-3. 表示された Tailscale アドレスを交換し、**相手の PC の Tailscale アドレス**と**自分の DS の IP** を入力します。DS への経路から手元の PC のアドレスを自動判定します。自分の画面に表示された値を DS のプライマリ DNS に設定します。回線を変更した場合は再起動してください。
-4. 両方に `Battle hub confirmed the connection` が表示されたら接続テストを行い、同じサーバーでお互いのともだちコードを登録し、ポケモンセンターの Wi-Fi クラブに入ります。通信を終えてから Ctrl+C で各画面を閉じます。
+3. 表示された Tailscale アドレスを交換し、**相手の PC の Tailscale アドレス**を入力します。候補が複数ある場合は、DS が接続するネットワークの番号を選びます。自分の画面に表示された値を DS のプライマリ DNS に設定します。IP アドレスは自動取得のままにします。
+4. 両方に `Battle hub confirmed the connection` が表示されたら、DS で接続テストを行うか、ゲーム内で通信を始めます。DS の IP が画面に表示されます。同じサーバーでお互いのともだちコードを登録し、ポケモンセンターの Wi-Fi クラブに入ります。対戦中は各ウィンドウを開いたままにします。
+
+各中継はゲーム用ドメインの DNS 問い合わせを最初に送った端末だけを受け付けます。使いたい DS を先に接続してください。端末や IP が変わった場合は通信を終了し、Ctrl+C で中継を止めて `Battle-Host.cmd` または `Battle-Join.cmd` を再起動します。複数台ある場合は PowerShell で `.\Battle-Host.cmd --manual` または `.\Battle-Join.cmd --manual` を実行して DS の IP を指定できます。
 
 ### ウェブサイトも中継する場合の手動設定
 

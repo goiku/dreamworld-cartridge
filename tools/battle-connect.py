@@ -50,15 +50,24 @@ def verify_local(ip):
             raise ValueError(f"本机没有可用地址 {ip}。请检查网络连接和地址。") from ex
 
 
-def local_networks():
+def local_networks(labels=None):
     """Return preferred on-link IPv4 interfaces, including Windows mobile hotspots."""
-    command = ("Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred -ErrorAction Stop | "
+    command = ("[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); "
+               "Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred -ErrorAction Stop | "
                "Where-Object { !$_.SkipAsSource } | "
-               "ForEach-Object { Write-Output ($_.IPAddress + '/' + $_.PrefixLength) }")
+               "ForEach-Object { Write-Output ($_.IPAddress + '/' + $_.PrefixLength + ' ' + $_.InterfaceAlias) }")
     try:
         result = subprocess.check_output(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
-                                         timeout=12, stderr=subprocess.DEVNULL, text=True)
-        return [ipaddress.IPv4Interface(line.strip()) for line in result.splitlines() if line.strip()]
+                                         timeout=12, stderr=subprocess.DEVNULL, encoding="utf-8")
+        interfaces = []
+        for line in result.splitlines():
+            if line.strip():
+                cidr, _, name = line.strip().partition(" ")
+                nic = ipaddress.IPv4Interface(cidr)
+                interfaces.append(nic)
+                if labels is not None:
+                    labels[nic] = name
+        return interfaces
     except (OSError, subprocess.SubprocessError, ValueError):
         return []
 
@@ -78,13 +87,36 @@ def lan_for_ds(ds, interfaces):
     return str(address)
 
 
-async def run(host, mine, other, lan, ds):
+def choose_console(interfaces, labels, manual=False):
+    choices = [nic for nic in interfaces if nic.network.prefixlen <= 30
+               and any(nic.network.subnet_of(block) for block in vpn.LAN)]
+    if not manual and choices:
+        if len(choices) == 1:
+            nic = choices[0]
+        else:
+            print("发现多个网络，请选掌机连接的 Wi-Fi、热点或有线网络。")
+            for i, item in enumerate(choices, 1):
+                print(f"  {i}. {labels.get(item, '')}  {item.ip}")
+            while True:
+                number = input("网络编号：").strip()
+                if number in [str(i) for i in range(1, len(choices) + 1)]:
+                    nic = choices[int(number) - 1]
+                    break
+        return str(nic.ip), vpn.AutoConsole(nic, (item.ip for item in interfaces))
+    if not manual:
+        print("未检测到可用的局域网网卡。请先连接与掌机互通的网络，再重新启动。")
+        raise ValueError("若已知掌机 IP，可在启动命令后加 --manual 手动指定。")
+    ds = ask("本地掌机的 IPv4 地址：", vpn.is_lan)
+    return lan_for_ds(ds, interfaces), frozenset([ds])
+
+
+async def run(host, mine, other, lan, peers):
     jobs = []
     if host:
         jobs.append(vpn.serve(mine, frozenset([mine, other]), "127.0.0.1", "127.0.0.1", False,
                               relay_ip=lan, state_file=HERE / "battle-state.json", no_web=True))
     hub = mine if host else other
-    jobs.append(vpn.serve(lan, frozenset([ds]), hub, hub, True, tail_ip=mine, relay_ip=lan, no_web=True))
+    jobs.append(vpn.serve(lan, peers, hub, hub, True, tail_ip=mine, relay_ip=lan, no_web=True))
     await asyncio.gather(*jobs)
 
 
@@ -94,14 +126,17 @@ def main(host):
     verify_local(mine)
     print("本机 Tailscale 地址（告诉对方）：", mine)
     other = ask("对方电脑的 Tailscale IPv4 地址：", lambda ip: ip in vpn.TAILNET and str(ip) != mine)
-    ds = ask("本地掌机的 IPv4 地址（在路由器或热点设备列表查看）：", vpn.is_lan)
-    lan = lan_for_ds(ds, local_networks())
+    labels = {}
+    lan, peers = choose_console(local_networks(labels), labels, "--manual" in sys.argv[2:])
     verify_local(lan)
     print(f"自动识别到本机地址。本地掌机的首选 DNS 请填 {lan}。")
     print("等待两边都出现 Battle hub confirmed the connection。若未连通，请确认双方都使用新版转接。")
+    if isinstance(peers, vpn.AutoConsole):
+        print("连通后请在掌机上做连接测试或进入 Wi-Fi 俱乐部。等待本地掌机联网，自动识别第一台。")
+        print("请在可信网络上使用。换掌机或 IP 改变后，退出联机并重开此窗口。")
     print("保持窗口打开。游戏退出联网后，按 Ctrl+C 停止。")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    asyncio.run(run(host, mine, other, lan, ds))
+    asyncio.run(run(host, mine, other, lan, peers))
 
 
 if __name__ == "__main__":
