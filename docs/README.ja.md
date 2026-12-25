@@ -189,6 +189,19 @@ uv run --frozen python -m scripts.activate_account PlayerName
 
 **両方の PC の LAN アドレスが違っていても対戦できます。** 両者とも最新版を使い、ホストはサーバーのインストールまたは更新を済ませてください。対戦に参加するだけなら、[リポジトリの ZIP](https://github.com/goiku/dreamworld-cartridge/archive/refs/heads/main.zip) を展開し、[uv](https://docs.astral.sh/uv/getting-started/installation/) をインストールすれば、`setup.py` とウェブ素材のダウンロードは不要です。初回は Python と dnslib がダウンロードされる場合があります。
 
+#### 友だちを自分の Tailscale ネットワークに招待する
+
+初回だけ行います。すでに同じネットワークに参加している場合は[対戦を始める](#対戦を始める)に進んでください。夢ともの招待コードはドリームワールド内のペアリング専用です。
+
+1. **ホストが招待します。** [管理画面の Users](https://console.tailscale.com/admin/users) で **Invite external users → Copy invite link** を選び、権限を **Member** にして **Generate & copy invite link** を押します。1 回限りのリンクを友だちに個別に送ります。**Machines** を開いている場合は、左側の **Users** に移動します。
+2. **友だちが招待を受けます。** リンクを開き、自分のアカウントでログインして招待を承認します。両方の PC に [Windows 版 Tailscale](https://tailscale.com/download/windows) をインストールして起動します。自分のネットワークに接続中の場合はタスクトレイの Tailscale アイコンを右クリックし、現在のアカウントからホストのネットワークに切り替えます。表示されない場合は **Add another account** から招待を受けたアカウントでログインし、選択画面でホストのネットワークを指定します。
+3. **ホストが参加を確認します。** [Users](https://console.tailscale.com/admin/users) で友だちのアカウントを、[Machines](https://console.tailscale.com/admin/machines) で友だちの PC を確認します。**Needs approval** が表示されたら、本人または端末名を確認してから該当行の **… → Approve** を選びます。両方の PC が **Connected** になったことを確認します。
+4. **両者で確認します。** 下の手順で対戦用のウィンドウを開き、Enter で一覧を更新します。お互いの PC が表示されたら番号で選びます。表示されない場合は Windows クライアントで選択中のネットワークと、両方の PC 間の通信を許可するアクセス設定を確認してください。
+
+メンバーが接続できる端末はネットワークのアクセス設定で決まります。信頼できる人だけを招待し、リンクの公開やアカウントの共有は避けてください。[公式の招待手順](https://tailscale.com/docs/features/sharing/how-to/invite-any-user) · [アカウントの切り替え](https://tailscale.com/docs/features/client/fast-user-switching?tab=windows)
+
+#### 対戦を始める
+
 1. 両方の PC を同じ Tailscale ネットワークに接続します。各自の DS と手元の PC が通信できる信頼できる LAN を使います。**DS はオフラインのまま起動でき、DS の IP を調べる必要はありません。**
 2. ゲームの通信が終わったら LAN サーバーと旧中継を停止します。ホストは配布フォルダーで `Battle-Server.cmd` を実行し、起動後に `Battle-Host.cmd` を開きます。友だちは `Battle-Join.cmd` だけを開きます。
 3. **お互いの PC をオンライン一覧から番号で選びます。** Tailscale で見えるオンライン端末がユーザー名と PC 名で表示されます。Enter で更新、M でアドレスの手入力ができます。中継の接続は次の手順で確認します。LAN の候補が複数ある場合は DS が接続するネットワークを選びます。自分の画面に表示された値を DS のプライマリ DNS に設定し、IP アドレスは自動取得のままにします。

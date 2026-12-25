@@ -193,6 +193,19 @@ uv run --frozen python -m scripts.activate_account PlayerName
 
 **两边电脑的局域网 IP 可以不同。** 双方使用同一版仓库。房主先按上方教程完成安装或更新。只来对战的同学下载并解压[仓库 ZIP](https://github.com/goiku/dreamworld-cartridge/archive/refs/heads/main.zip)，安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 即可，跳过 `setup.py` 和大型网页素材。首次运行可能下载 Python 和 dnslib。
 
+#### 邀请同学加入你的 Tailscale
+
+第一次异地对战时做一次即可。双方已经在同一个私网里，可以直接跳到[开始对战](#开始对战)。梦世界网页里的梦好友邀请码只用于游戏内配对。
+
+1. **房主发邀请。** 在 [Tailscale 管理后台 → Users](https://console.tailscale.com/admin/users) 点击 **Invite external users → Copy invite link**，角色选 **Member**（普通成员），点击 **Generate & copy invite link**。把一次性链接私发给这位同学。你若正停在 **Machines** 页面，点左侧 **Users** 即可，无需点 **Add device**。
+2. **同学接受邀请。** 打开链接，用自己的账号登录并接受邀请。两边电脑都要[安装并打开 Windows 版 Tailscale](https://tailscale.com/download/windows)。如果同学的电脑已经连到自己的私网，右键任务栏右下角的 Tailscale 图标，点当前账号，选择房主邀请的网络。没看到时选 **Add another account**，再用接受邀请的账号登录，按提示选择房主的网络。
+3. **房主确认加入。** 在 [Users](https://console.tailscale.com/admin/users) 检查同学的账号，在 [Machines](https://console.tailscale.com/admin/machines) 检查他的电脑。若出现 **Needs approval**，先核对账号或设备名，再点该行 **… → Approve**。确认两台电脑都显示 **Connected**。
+4. **双方确认互相可见。** 按下方步骤打开对战窗口，按回车刷新「在线好友」。两边都能看到对方的电脑后，各自按编号选择。若还看不到，请确认同学的 Windows 客户端已切换到房主的网络，并检查私网访问规则是否允许两台电脑互通。
+
+只邀请信任的人。成员能访问哪些设备由你的私网访问规则决定。请勿公开邀请链接或共用账号。[官方邀请说明](https://tailscale.com/docs/features/sharing/how-to/invite-any-user) · [切换网络](https://tailscale.com/docs/features/client/fast-user-switching?tab=windows)
+
+#### 开始对战
+
 1. 两台电脑加入同一个 Tailscale 私网。每台掌机连接当地电脑所在的可信网络，确保设备能互访。**掌机还没联网也能先启动，不用查掌机 IP。**
 2. 等游戏通信结束，关闭局域网私服和旧的转接窗口。房主在仓库根目录双击 `Battle-Server.cmd`，等开服后再双击 `Battle-Host.cmd`。同学只开 `Battle-Join.cmd`。
 3. **双方从「在线好友」列表按编号选择对方的电脑**，不用交换或输入 IP。列表显示当前 Tailscale 私网可见的在线设备，按好友名和电脑名区分。看不到对方时，确认双方已登录同一私网，按回车刷新。按 M 可手动输入地址。设备在线只表示已连接 Tailscale，游戏转接还需要下一步确认。若有多个局域网，按编号选掌机连接的网络。把各自窗口显示的地址填入各自掌机的首选 DNS，掌机 IP 保持自动获取。

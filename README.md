@@ -189,6 +189,19 @@ Both players need a Windows PC on the same local network as their own DS. Connec
 
 **Each PC can have a different LAN address.** Both players need the current release. Install or update the server on the host. A friend who only joins battles can extract the [repository ZIP](https://github.com/goiku/dreamworld-cartridge/archive/refs/heads/main.zip) and install [uv](https://docs.astral.sh/uv/getting-started/installation/). Skip `setup.py` and the web assets. The first launch may download Python and dnslib.
 
+#### Invite a friend to your Tailscale network
+
+Do this once before your first remote battle. If both PCs already use the same network, skip to [Start a battle](#start-a-battle). A Dream Pal code only pairs players in Dream World.
+
+1. **Host.** Open [Users](https://console.tailscale.com/admin/users), select **Invite external users → Copy invite link**, choose **Member**, then select **Generate & copy invite link**. Send the one-time link privately to your friend. From **Machines**, use **Users** in the sidebar. **Add device** is for adding a device.
+2. **Friend.** Open the link and accept it with your own account. Both players should [install and start Tailscale for Windows](https://tailscale.com/download/windows). If your PC is on your own network, right-click the Tailscale tray icon, select the current account and switch to the host’s network. If it is missing, select **Add another account**, sign in with the account you used to accept the invitation and choose the host’s network when prompted.
+3. **Host.** Check the friend’s account under [Users](https://console.tailscale.com/admin/users) and PC under [Machines](https://console.tailscale.com/admin/machines). For any **Needs approval** entry, verify the user or device first, then select **… → Approve** on that row. Check that both PCs show **Connected**.
+4. **Both players.** Open the battle launchers as described below and press Enter to refresh the list. Each player should see and select the other PC by number. If either PC is missing, check the active network in the Windows client and whether your network access rules allow communication between the PCs.
+
+Invite only trusted people. Your network access rules determine which devices members can reach. Keep invites private and use separate accounts. [Invitation guide](https://tailscale.com/docs/features/sharing/how-to/invite-any-user) · [Switch accounts](https://tailscale.com/docs/features/client/fast-user-switching?tab=windows)
+
+#### Start a battle
+
 1. Connect both PCs to the same Tailscale network. Each DS must be able to reach its local PC on a trusted LAN. **You can start while the DS is offline. No console IP lookup is needed.**
 2. Finish any sync and stop existing LAN servers and relays. On the host, open `Battle-Server.cmd` from the repository root, wait for startup, then open `Battle-Host.cmd`. The friend opens only `Battle-Join.cmd`.
 3. **Select each other’s PC by number** in the online list. It shows visible online Tailscale devices by user and computer name. Press Enter to refresh or M to type an address manually. Tailscale presence and a connected game relay are separate checks. If multiple LANs appear, choose the one your DS uses. Set the DS primary DNS to the address in your own window and leave IP assignment automatic.
